@@ -1,0 +1,559 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Global Safety Net (Default Deny)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidMemberList(list) {
+      return list is list &&
+             list.size() >= 1 &&
+             list.size() <= 50 &&
+             list[0] is string;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['refrigeration', 'hvac', 'electrical', 'plumbing', 'it_systems', 'racking_doors', 'fire_safety', 'general', 'elevators', 'civil'];
+    }
+
+    function isValidMainCategory(cat) {
+      return cat in ['mep', 'civil_work', 'fire_protection', 'signage'];
+    }
+
+    function isValidOptionalMainCategory(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && isValidMainCategory(data[field]));
+    }
+
+    function isValidContractorScope(scope) {
+      return scope in ['cold_rooms', 'general_maintenance', 'fire_maintenance', 'signage_maintenance'];
+    }
+
+    function isValidOptionalContractorScope(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && isValidContractorScope(data[field]));
+    }
+
+    function isValidPhotoStage(stage) {
+      return stage in ['before', 'after'];
+    }
+
+    function isValidPriority(priority) {
+      return priority in ['emergency', 'high', 'medium', 'low'];
+    }
+
+    function isValidWorkOrderStatus(status) {
+      return status in ['open', 'in_progress', 'resolved', 'closed'];
+    }
+
+    function isValidStatusTransition(prevStatus, nextStatus) {
+      return prevStatus == nextStatus ||
+             (prevStatus == 'open' && nextStatus == 'in_progress') ||
+             (prevStatus == 'in_progress' && nextStatus == 'resolved') ||
+             (prevStatus == 'resolved' && (nextStatus == 'closed' || nextStatus == 'in_progress'));
+    }
+
+    function isValidFrequency(freq) {
+      return freq in ['daily', 'weekly', 'monthly', 'quarterly'];
+    }
+
+    function isValidAssetCondition(cond) {
+      return cond in ['operational', 'needs_service', 'out_of_order'];
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalId(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= 128 && (data[field].size() == 0 || data[field].matches('^[a-zA-Z0-9_\\-]+$')));
+    }
+
+    function isValidOptionalStringList(data, field, maxItems) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is list && data[field].size() <= maxItems && (data[field].size() == 0 || data[field][0] is string));
+    }
+
+    function isValidOptionalCount(data, field, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is int && data[field] >= 0 && data[field] <= maxVal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidWorkspace(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             isValidOptionalString(data, 'location', 120) &&
+             isValidInviteCode(data.inviteCode) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+             isValidMemberList(data.memberUids) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInviteCodeDoc(data) {
+      return isValidId(data.workspaceId) &&
+             data.workspaceName is string && data.workspaceName.size() >= 2 && data.workspaceName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWorkOrder(data) {
+      return isValidId(data.workspaceId) &&
+             isValidMemberList(data.memberUids) &&
+             data.ticketNumber is string && data.ticketNumber.size() >= 3 && data.ticketNumber.size() <= 24 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             isValidOptionalString(data, 'description', 1000) &&
+             isValidCategory(data.category) &&
+             isValidOptionalMainCategory(data, 'mainCategory') &&
+             isValidOptionalStringList(data, 'selectedFaults', 30) &&
+             isValidPriority(data.priority) &&
+             isValidWorkOrderStatus(data.status) &&
+             isValidOptionalString(data, 'region', 60) &&
+             isValidOptionalString(data, 'branchCode', 40) &&
+             isValidOptionalString(data, 'branchName', 80) &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+             isValidOptionalId(data, 'assetId') &&
+             isValidOptionalString(data, 'assetName', 120) &&
+             data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+             isValidOptionalString(data, 'assigneeName', 80) &&
+             isValidOptionalString(data, 'contractorName', 80) &&
+             isValidOptionalContractorScope(data, 'contractorScope') &&
+             isValidOptionalString(data, 'resolutionNotes', 1000) &&
+             isValidOptionalCount(data, 'beforePhotoCount', 30) &&
+             isValidOptionalCount(data, 'afterPhotoCount', 30) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTicketPhoto(data) {
+      return isValidId(data.workspaceId) &&
+             isValidId(data.workOrderId) &&
+             isValidMemberList(data.memberUids) &&
+             isValidPhotoStage(data.stage) &&
+             data.imageBase64 is string && data.imageBase64.size() >= 10 && data.imageBase64.size() <= 500000 &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPmSchedule(data) {
+      return isValidId(data.workspaceId) &&
+             isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             isValidCategory(data.category) &&
+             isValidOptionalString(data, 'region', 60) &&
+             isValidOptionalString(data, 'branchCode', 40) &&
+             isValidOptionalString(data, 'branchName', 80) &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+             isValidOptionalId(data, 'assetId') &&
+             isValidOptionalString(data, 'assetName', 120) &&
+             isValidFrequency(data.frequency) &&
+             data.nextDueEpochMs is int && data.nextDueEpochMs >= 0 &&
+             data.checklistItems is list && data.checklistItems.size() >= 1 && data.checklistItems.size() <= 20 &&
+             data.checklistItems[0] is string &&
+             data.checkedIndices is list && data.checkedIndices.size() <= 20 &&
+             (data.checkedIndices.size() == 0 || data.checkedIndices[0] is int) &&
+             (!('lastCompletedAt' in data) || data.lastCompletedAt == null || (data.lastCompletedAt is timestamp && data.lastCompletedAt <= request.time)) &&
+             isValidOptionalString(data, 'lastCompletedBy', 80) &&
+             isValidOptionalString(data, 'lastNotes', 1000) &&
+             data.completionCount is int && data.completionCount >= 0 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAsset(data) {
+      return isValidId(data.workspaceId) &&
+             isValidMemberList(data.memberUids) &&
+             data.assetCode is string && data.assetCode.size() >= 2 && data.assetCode.size() <= 32 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             isValidCategory(data.category) &&
+             isValidOptionalString(data, 'region', 60) &&
+             isValidOptionalString(data, 'branchCode', 40) &&
+             isValidOptionalString(data, 'branchName', 80) &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+             isValidOptionalString(data, 'manufacturer', 80) &&
+             isValidOptionalString(data, 'modelNumber', 80) &&
+             isValidAssetCondition(data.condition) &&
+             isValidOptionalString(data, 'notes', 1000) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /workspaces/{workspaceId}
+    // -------------------------------------------------------------------------
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() &&
+                    isValidId(workspaceId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids == [request.auth.uid] &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll(['name', 'inviteCode', 'ownerId', 'ownerName', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'location', 'inviteCode', 'ownerId', 'ownerName', 'memberUids', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Owner edits workspace metadata
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'updatedAt'])
+                         ) ||
+                         // Action 2: Teammate joins workspace via valid invite code
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           exists(/databases/$(database)/documents/inviteCodes/$(existing().inviteCode)) &&
+                           get(/databases/$(database)/documents/inviteCodes/$(existing().inviteCode)).data.workspaceId == workspaceId
+                         ) ||
+                         // Action 3: Non-owner leaves workspace
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           existing().ownerId != request.auth.uid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       existing().ownerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /inviteCodes/{code}
+    // -------------------------------------------------------------------------
+    match /inviteCodes/{code} {
+      allow get: if isSignedIn() && isValidInviteCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(code) &&
+                       isValidInviteCodeDoc(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       getAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerId == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidInviteCode(code) &&
+                       existing().ownerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /workOrders/{workOrderId}
+    // -------------------------------------------------------------------------
+    match /workOrders/{workOrderId} {
+      allow get: if isSignedIn() &&
+                    isValidId(workOrderId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(workOrderId) &&
+                       isValidWorkOrder(incoming()) &&
+                       incoming().reporterId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().status == 'open' &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'workspaceId', 'memberUids', 'ticketNumber', 'title',
+                         'category', 'priority', 'status', 'location',
+                         'reporterId', 'reporterName', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workspaceId', 'memberUids', 'ticketNumber', 'title', 'description',
+                         'category', 'mainCategory', 'selectedFaults', 'priority', 'status',
+                         'region', 'branchCode', 'branchName', 'location',
+                         'assetId', 'assetName', 'reporterId', 'reporterName',
+                         'contractorName', 'contractorScope', 'assigneeName', 'resolutionNotes',
+                         'beforePhotoCount', 'afterPhotoCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.memberUids;
+
+      allow update: if isSignedIn() &&
+                       isValidId(workOrderId) &&
+                       isValidWorkOrder(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().ticketNumber == existing().ticketNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update workflow status sequentially, assignment, contractor, resolution notes, or photo counts
+                         (
+                           existing().status != 'closed' &&
+                           isValidStatusTransition(existing().status, incoming().status) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'category', 'mainCategory', 'selectedFaults',
+                             'priority', 'status', 'region', 'branchCode', 'branchName',
+                             'location', 'assetId', 'assetName', 'contractorName', 'contractorScope',
+                             'assigneeName', 'resolutionNotes', 'beforePhotoCount', 'afterPhotoCount', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Sync denormalized workspace member list
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           incoming().memberUids == get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.memberUids
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(workOrderId) &&
+                       request.auth.uid in existing().memberUids &&
+                       (
+                         existing().reporterId == request.auth.uid ||
+                         get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.ownerId == request.auth.uid
+                       );
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /ticketPhotos/{photoId}
+    // -------------------------------------------------------------------------
+    match /ticketPhotos/{photoId} {
+      allow get: if isSignedIn() &&
+                    isValidId(photoId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(photoId) &&
+                       isValidTicketPhoto(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'workspaceId', 'workOrderId', 'memberUids', 'stage',
+                         'imageBase64', 'uploadedBy', 'uploadedByName', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workspaceId', 'workOrderId', 'memberUids', 'stage',
+                         'imageBase64', 'uploadedBy', 'uploadedByName', 'createdAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.memberUids;
+
+      allow update: if isSignedIn() &&
+                       isValidId(photoId) &&
+                       isValidTicketPhoto(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().workOrderId == existing().workOrderId &&
+                       incoming().stage == existing().stage &&
+                       incoming().imageBase64 == existing().imageBase64 &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']) &&
+                       incoming().memberUids == get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.memberUids;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(photoId) &&
+                       request.auth.uid in existing().memberUids &&
+                       (
+                         existing().uploadedBy == request.auth.uid ||
+                         get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.ownerId == request.auth.uid
+                       );
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /pmSchedules/{scheduleId}
+    // -------------------------------------------------------------------------
+    match /pmSchedules/{scheduleId} {
+      allow get: if isSignedIn() &&
+                    isValidId(scheduleId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(scheduleId) &&
+                       isValidPmSchedule(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().completionCount == 0 &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'workspaceId', 'memberUids', 'title', 'category', 'location',
+                         'frequency', 'nextDueEpochMs', 'checklistItems', 'checkedIndices',
+                         'completionCount', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workspaceId', 'memberUids', 'title', 'category',
+                         'region', 'branchCode', 'branchName', 'location',
+                         'assetId', 'assetName', 'frequency', 'nextDueEpochMs',
+                         'checklistItems', 'checkedIndices', 'lastCompletedAt',
+                         'lastCompletedBy', 'lastNotes', 'completionCount',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.memberUids;
+
+      allow update: if isSignedIn() &&
+                       isValidId(scheduleId) &&
+                       isValidPmSchedule(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Execute checklist steps or complete inspection cycle
+                         (
+                           incoming().completionCount >= existing().completionCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'checkedIndices', 'nextDueEpochMs', 'lastCompletedAt',
+                             'lastCompletedBy', 'lastNotes', 'completionCount', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Edit schedule metadata or checklist items
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'category', 'region', 'branchCode', 'branchName', 'location',
+                             'assetId', 'assetName', 'frequency', 'nextDueEpochMs', 'checklistItems',
+                             'checkedIndices', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Sync denormalized workspace member list
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           incoming().memberUids == get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.memberUids
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(scheduleId) &&
+                       request.auth.uid in existing().memberUids &&
+                       (
+                         existing().createdBy == request.auth.uid ||
+                         get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.ownerId == request.auth.uid
+                       );
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /assets/{assetId}
+    // -------------------------------------------------------------------------
+    match /assets/{assetId} {
+      allow get: if isSignedIn() &&
+                    isValidId(assetId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(assetId) &&
+                       isValidAsset(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().createdAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'workspaceId', 'memberUids', 'assetCode', 'name', 'category',
+                         'location', 'condition', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workspaceId', 'memberUids', 'assetCode', 'name', 'category',
+                         'region', 'branchCode', 'branchName', 'location',
+                         'manufacturer', 'modelNumber', 'condition',
+                         'notes', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.memberUids;
+
+      allow update: if isSignedIn() &&
+                       isValidId(assetId) &&
+                       isValidAsset(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update asset condition or details
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'assetCode', 'name', 'category', 'region', 'branchCode', 'branchName',
+                             'location', 'manufacturer', 'modelNumber', 'condition', 'notes', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Sync denormalized workspace member list
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           incoming().memberUids == get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.memberUids
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(assetId) &&
+                       request.auth.uid in existing().memberUids &&
+                       (
+                         existing().createdBy == request.auth.uid ||
+                         get(/databases/$(database)/documents/workspaces/$(existing().workspaceId)).data.ownerId == request.auth.uid
+                       );
+    }
+  }
+}

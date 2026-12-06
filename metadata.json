@@ -1,0 +1,6 @@
+{
+  "name": "Soliman maintenance tracking",
+  "description": "Bilingual Arabic and English dark store and micro-fulfillment maintenance app with work orders, cold-chain and preventive checklists, equipment asset inventory, and cloud team sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

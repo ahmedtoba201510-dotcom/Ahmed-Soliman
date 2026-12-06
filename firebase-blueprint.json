@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "A regional dark store maintenance workspace shared by an authorized team.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the regional dark store hub or workspace (2-80 chars)."
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional region or delivery area description (0-120 chars)."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Uppercase alphanumeric code used by team members to join this workspace (6-12 chars)."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the workspace creator."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Display name of the workspace creator (1-80 chars)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (1-50) of Firebase Auth UIDs belonging to this workspace."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() upon creation; immutable."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": ["name", "inviteCode", "ownerId", "ownerName", "memberUids", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Direct lookup record mapping an invite code document ID to a workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Target workspace document ID."
+        },
+        "workspaceName": {
+          "type": "string",
+          "description": "Display name of the target workspace."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner who issued this invite code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["workspaceId", "workspaceName", "ownerId", "createdAt"]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "A corrective dark store maintenance ticket scoped by region, branch, main category, and multi-select faults.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Immutable parent workspace ID."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized bounded list (1-50) of workspace member UIDs for zero-get list queries."
+        },
+        "ticketNumber": {
+          "type": "string",
+          "description": "Human-readable ticket identifier such as WO-4821 (3-24 chars)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Summary of selected faults (2-120 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional additional technician/manager notes (0-1000 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["refrigeration", "hvac", "electrical", "plumbing", "it_systems", "racking_doors", "fire_safety", "general"],
+          "description": "Derived dark store trade sub-category."
+        },
+        "mainCategory": {
+          "type": "string",
+          "enum": ["mep", "civil_work", "fire_protection", "signage"],
+          "description": "Primary maintenance pillar: MEP, Civil Work, Fire Protection, or Signage."
+        },
+        "selectedFaults": {
+          "type": "array",
+          "description": "Multi-select list of standardized fault option IDs (0-30 items)."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["emergency", "high", "medium", "low"],
+          "description": "Urgency level of the fault."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved", "closed"],
+          "description": "Workflow state; closed is terminal."
+        },
+        "region": {
+          "type": "string",
+          "description": "Region / City name such as Jeddah, Makkah, Medina, Taif (0-60 chars)."
+        },
+        "branchCode": {
+          "type": "string",
+          "description": "Dark store branch code such as Jeddah001, Makkah002, KHM01 (0-40 chars)."
+        },
+        "branchName": {
+          "type": "string",
+          "description": "Dark store district / branch name such as Rahmanyah, Khadra (0-80 chars)."
+        },
+        "location": {
+          "type": "string",
+          "description": "Branch or specific store zone location (1-120 chars)."
+        },
+        "assetId": {
+          "type": "string",
+          "description": "Optional linked equipment asset document ID."
+        },
+        "assetName": {
+          "type": "string",
+          "description": "Optional display name of linked equipment asset."
+        },
+        "reporterId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the reporting team member."
+        },
+        "reporterName": {
+          "type": "string",
+          "description": "Display name of the reporting team member."
+        },
+        "contractorName": {
+          "type": "string",
+          "description": "Assigned maintenance contractor (FTC, EPTA, Qanater, Al Nahid, Protection Plan, Semat)."
+        },
+        "contractorScope": {
+          "type": "string",
+          "enum": ["cold_rooms", "general_maintenance", "fire_maintenance", "signage_maintenance"],
+          "description": "Maintenance trade scope matched to the assigned contractor."
+        },
+        "assigneeName": {
+          "type": "string",
+          "description": "Optional name of the technician assigned to resolve the fault."
+        },
+        "resolutionNotes": {
+          "type": "string",
+          "description": "Optional technician repair summary and parts replaced (0-1000 chars)."
+        },
+        "beforePhotoCount": {
+          "type": "integer",
+          "description": "Number of attached before-repair photos (0-30)."
+        },
+        "afterPhotoCount": {
+          "type": "integer",
+          "description": "Number of attached after-repair photos (0-30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp(); immutable."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "memberUids",
+        "ticketNumber",
+        "title",
+        "category",
+        "priority",
+        "status",
+        "location",
+        "reporterId",
+        "reporterName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TicketPhoto": {
+      "title": "TicketPhoto",
+      "description": "Compressed before-repair or after-repair photographic evidence attached to a work order.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Immutable parent workspace ID."
+        },
+        "workOrderId": {
+          "type": "string",
+          "description": "Immutable parent work order document ID."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized bounded list (1-50) of workspace member UIDs for zero-get list queries."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["before", "after"],
+          "description": "Whether this photo captures the fault before repair or verification after repair."
+        },
+        "imageBase64": {
+          "type": "string",
+          "description": "Compressed JPEG payload encoded in Base64 (10-500000 chars)."
+        },
+        "uploadedBy": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the uploader."
+        },
+        "uploadedByName": {
+          "type": "string",
+          "description": "Display name of the team member who attached the photo (1-80 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp(); immutable."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "workOrderId",
+        "memberUids",
+        "stage",
+        "imageBase64",
+        "uploadedBy",
+        "uploadedByName",
+        "createdAt"
+      ]
+    },
+    "PreventiveSchedule": {
+      "title": "PreventiveSchedule",
+      "description": "A recurring preventive maintenance plan with an executable inspection checklist.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["refrigeration", "hvac", "electrical", "plumbing", "it_systems", "racking_doors", "fire_safety", "general"]
+        },
+        "region": { "type": "string" },
+        "branchCode": { "type": "string" },
+        "branchName": { "type": "string" },
+        "location": { "type": "string" },
+        "assetId": { "type": "string" },
+        "assetName": { "type": "string" },
+        "frequency": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly", "quarterly"]
+        },
+        "nextDueEpochMs": { "type": "integer" },
+        "checklistItems": { "type": "array" },
+        "checkedIndices": { "type": "array" },
+        "lastCompletedAt": { "type": "string", "format": "date-time" },
+        "lastCompletedBy": { "type": "string" },
+        "lastNotes": { "type": "string" },
+        "completionCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "memberUids",
+        "title",
+        "category",
+        "location",
+        "frequency",
+        "nextDueEpochMs",
+        "checklistItems",
+        "checkedIndices",
+        "completionCount",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "A dark store equipment record tracked in the regional inventory.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "assetCode": { "type": "string" },
+        "name": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["refrigeration", "hvac", "electrical", "plumbing", "it_systems", "racking_doors", "fire_safety", "general"]
+        },
+        "region": { "type": "string" },
+        "branchCode": { "type": "string" },
+        "branchName": { "type": "string" },
+        "location": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "modelNumber": { "type": "string" },
+        "condition": {
+          "type": "string",
+          "enum": ["operational", "needs_service", "out_of_order"]
+        },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "memberUids",
+        "assetCode",
+        "name",
+        "category",
+        "location",
+        "condition",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Regional dark store workspaces shared by team members."
+    },
+    "/inviteCodes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Direct get-only lookup table mapping 6-12 character invite codes to workspaces."
+    },
+    "/workOrders/{workOrderId}": {
+      "schema": { "$ref": "#/entities/WorkOrder" },
+      "description": "Branch-scoped corrective maintenance tickets and multi-select fault reports."
+    },
+    "/ticketPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/TicketPhoto" },
+      "description": "Before-repair and after-repair photo evidence linked to work orders."
+    },
+    "/pmSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/PreventiveSchedule" },
+      "description": "Recurring preventive maintenance schedules and interactive checklists."
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Dark store equipment and asset registry scoped to workspace members."
+    }
+  }
+}
